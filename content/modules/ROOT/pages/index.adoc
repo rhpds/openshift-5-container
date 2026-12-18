@@ -13,7 +13,7 @@ LB1858 is a per-student lab for platform teams running applications on Red Hat O
 | Application lifecycle | The bad image revision and pull event, followed by the Git repair, matching synced revision, updated Ready replicas and HTTP 200.
 |===
 
-Module 1 is *Mission National Parks*: a 25–30-minute console-first workshop (28-minute guided path). Students deploy the frontend, Python API and working MongoDB 8, encounter an incorrect MongoDB Service target port. Lightspeed 2.0.1 diagnoses the connection failure and, with student approval through MCP, repairs one Service field. Students independently verify the change, load data and confirm the map; a manual fallback remains available.
+Module 1 is *Mission National Parks*: a 20-minute console-first workshop. Students deploy the frontend, Python API and working MongoDB 8, encounter an incorrect MongoDB Service target port. Lightspeed 2.0.1 diagnoses the connection failure and, with student approval through MCP, repairs one Service field. Students independently verify the change, load data and confirm the map; a manual fallback remains available.
 
 The workshop is designed for up to 30 participants on a shared OpenShift cluster. Each participant uses an assigned identity and application namespace.
 
@@ -67,7 +67,7 @@ This module deliberately distinguishes new OpenShift 5 appearance/MCP capabiliti
 | Module | Duration | Activity and outcome | Content status
 
 | xref:module-01-whats-new-in-ocp5.adoc[1 — Mission National Parks]
-| 25–30 min (rehearsal target)
+| 20 min (rehearsal target)
 | Native console deployment: frontend, Git backend, student-created Secret, working MongoDB 8, broken MongoDB Service target port and an approved Lightspeed MCP repair (manual fallback available).
 | Student walkthrough verified through the approved Service repair and populated map
 
@@ -92,7 +92,7 @@ This module deliberately distinguishes new OpenShift 5 appearance/MCP capabiliti
 | Fully separate incident; source-controlled recovery without editing National Parks or cluster-wide settings
 |===
 
-Allow approximately 3 hours and 10 minutes after instructor preflight. Module 1 targets 28 guided minutes. Git builds, image pulls and Argo CD reconciliation can affect timing.
+Allow about 3 hours overall after instructor preflight; there is no need to rush to finish everything. Module 1 takes about 20 minutes. Git builds, image pulls and Argo CD reconciliation can affect timing.
 
 == Release Topics Connected to the Application
 

@@ -20,7 +20,7 @@ Verify that +oc whoami+ returns {user}. This is a disposable lab environment: th
 
 Deploy the National Parks frontend, Python API and MongoDB 8 in your existing workshop project. The MongoDB Service contains a deliberately incorrect port. Use Lightspeed 2.0.1 Troubleshooting to diagnose the failure, approve a narrowly scoped MCP repair, and verify the change before loading park data. Leave Argo CD, Gitea and other workshop workloads alone.
 
-This is a *25–30-minute, console-first workshop* using *OpenShift Lightspeed 2.0*. The guided walkthrough targets 28 minutes, with up to 2 minutes for transitions.
+This is a *20-minute, console-first workshop* using *OpenShift Lightspeed 2.0*. The guided walkthrough targets 20 minutes. Take your time; there is no need to rush.
 
 These timings assume your instructor has already verified image pulls, the Python build, student permissions, Lightspeed MCP read/write tools, tool approval and Argo CD/Gitea isolation. If a prerequisite fails, troubleshoot it separately rather than counting it against the lab. Lightspeed investigates and proposes an approved Service repair; a manual console fallback is available if the AI write path fails.
 
@@ -49,7 +49,7 @@ These timings assume your instructor has already verified image pulls, the Pytho
 * Your instructor should have installed *OpenShift Lightspeed Operator 2.0.1 or newer* and configured a working model, built-in Kubernetes MCP tools and `tools_approval.approval_type: tool_annotations`. The MCP server must expose `resources_create_or_update` (`read_only = false` and `disable_destructive = false`). *Troubleshooting* is the only AI mode required; *Agentic Lightspeed*, BYOK and separately installed MCP servers are not prerequisites. If MCP tools or the real approval interface are unavailable, use the scoped console fallback and notify the instructor. Do not weaken cluster-wide guardrails or widen student RBAC.
 ====
 
-== Mission 0: Select your existing workshop project (1 minute)
+== Mission 0: Select your existing workshop project
 
 . In Showroom, select the *OCP Console* tab or open {openshift_console_url}[your OpenShift console,window=_blank]. Sign in as `{user}`.
 . Open *Home → Projects*. Locate and open the existing **`{user}-demo`**. If you cannot see it, ask the instructor to check your access.
@@ -95,7 +95,7 @@ Open each link in a new browser tab when you reach its mission. If Showroom's ri
 
 Use the backend home page for the first HTTP check in Mission 2. The data URL reads from MongoDB. You will load the dataset in Mission 5 after verifying the Service repair.
 
-== Mission 1: Put the frontend online with discovery access (5 minutes)
+== Mission 1: Put the frontend online with discovery access
 
 The fastest way to begin is with an existing container image. A running frontend does not mean the application has its data yet.
 
@@ -113,7 +113,7 @@ image::module01-01-image.jpg[Deploy Image form showing the student project and t
 . Keep the *openshift* runtime icon. Under *General*, enter `national-parks-app` for *Application name* and `parksmap` for *Name*. If an *Application* selector is shown, choose *Create application* to enter the new group name. Under *Deploy*, choose *Deployment*.
 +
 image::module01-01-group.jpg[Application name national-parks-app and workload name parksmap on the Deploy Image form,width=700,link=self,window=_blank]
-. Set *Target port* to `8080` and leave *Create a route* checked. Under *Advanced options*, open *Labels*. Enter each label below and press *Enter* after each one. Keep any other generated labels.
+. Set *Target port* to `8080` and leave *Create a route* checked. Under *Advanced options*, click the *Labels* link. Add the labels below one at a time: type one label, press *Tab*, then type the next. Keep any other generated labels.
 +
 [source,text]
 ----
@@ -138,7 +138,7 @@ ParksMap needs read-only access to Routes and Services. **Do this before testing
 ----
 include::example$module01-parksmap-discovery.yaml[]
 ----
-. Verify that the RoleBinding subject's namespace matches `{user}-demo`, then select *Create*. The confirmation lists a ServiceAccount, Role and RoleBinding, all named `parksmap-discovery`. If your instructor has already provisioned them, continue with the Deployment. If creation is forbidden, ask the instructor to provision the supplied objects. **Do not give `view` to the `default` ServiceAccount.**
+. Verify that the RoleBinding subject's namespace matches `{user}-demo`, then select *Create*. The confirmation lists a ServiceAccount, Role and RoleBinding, all named `parksmap-discovery`. **Do not give `view` to the `default` ServiceAccount.**
 +
 image::module01-01-discovery-created.jpg[Creation confirmation for the parksmap-discovery ServiceAccount and its Role and RoleBinding,width=710,link=self,window=_blank]
 . Set the frontend's identity. Open *Workloads → Deployments → parksmap → YAML*. Under `spec.template.spec`, set `serviceAccountName: parksmap-discovery` alongside `containers`. Select *Save* and wait for one ready replica. If you prefer to make this change in your authenticated student terminal, run:
@@ -181,7 +181,7 @@ The page heading *Map Visualizer on OpenShift 4* is literal text in the https://
 
 *Checkpoint 1 — mandatory:* The https://parksmap-{user}-demo.{openshift_cluster_ingress_domain}/[ParksMap Route,window=_blank] loads. The saved frontend Deployment uses **`parksmap-discovery`** and has one ready replica.
 
-== Mission 2: Build the Python backend from Git (5 minutes)
+== Mission 2: Build the Python backend from Git
 
 The map now has a frontend, but it still needs a Python API. In this mission you will import its source code, watch OpenShift build a container image, and check that the backend answers HTTP requests.
 
@@ -196,7 +196,7 @@ image::module01-02-git-source.jpg[Validated nationalparks-py Git repository with
 . Under *General*, select the existing `national-parks-app` application. Replace the generated component name with **`nationalparks`**. Under *Build*, select *BuildConfig*.
 +
 image::module01-02-build-settings.jpg[Existing national-parks-app group with component name nationalparks and BuildConfig selected,width=745,link=self,window=_blank]
-. Under *Deploy*, keep *Deployment*, port `8080` and *Create a route*. Open *Advanced options → Labels*. Add the four shared labels below, pressing *Enter* after each. The import form applies these labels to multiple resources.
+. Under *Deploy*, keep *Deployment*, port `8080` and *Create a route*. Under *Advanced options*, click the *Labels* link. Add the four shared labels below one at a time: type one label, press *Tab*, then type the next. The import form applies these labels to multiple resources.
 +
 [source,text]
 ----
@@ -220,7 +220,7 @@ image::module01-02-api-welcome.jpg[Python backend response reading Welcome to th
 
 *Checkpoint 2:* The Python backend BuildConfig has produced a *Complete* build, the backend Pod is *Running*, the Service and Route exist, and the Route's URL displays **Welcome to the National Parks data service.** Park data will be added later.
 
-== Mission 3: Deploy MongoDB and observe the failure (6 minutes)
+== Mission 3: Deploy MongoDB and observe the failure
 
 Deploy MongoDB 8. The database Pod will start, but the Python backend cannot reach it because the MongoDB Service contains a deliberate fault.
 
@@ -237,8 +237,8 @@ image::module01-03-secret-form.jpg[Key-value Secret form with the name and first
 | `DATABASE_SERVICE_NAME` | `mongodb-nationalparks`
 | `MONGODB_USER` | `mongodb`
 | `MONGODB_DATABASE` | `mongodb`
-| `MONGODB_PASSWORD` | Your own strong password (at least 16 characters)
-| `MONGODB_ADMIN_PASSWORD` | A different strong password (at least 16 characters)
+| `MONGODB_PASSWORD` | `mongodb-{password}`
+| `MONGODB_ADMIN_PASSWORD` | `mongodb-{password}-adm`
 |===
 . Select *Create* to save the Secret. Then choose *Quick create* (`+`) → *Import YAML*. Paste the entire manifest below in the same project. Leave the Service's deliberate `targetPort: 27018` in place for the troubleshooting exercise.
 +
@@ -260,7 +260,7 @@ image::module01-03-data-timeout.jpg[HTTP 504 Gateway Time-out before repairing t
 
 *Checkpoint 3:* Both workloads are Running, but the backend cannot retrieve data. **Do not load park data or change any ports yet.**
 
-== Mission 4: Investigate with Lightspeed (4 minutes)
+== Mission 4: Investigate with Lightspeed
 
 . Open *OpenShift Lightspeed*. In the chat composer, open the mode selector (initially *Ask*) and select *Troubleshooting*.
 +
@@ -285,9 +285,16 @@ image::module01-04-lightspeed-diagnosis.jpg[Live Lightspeed 2 diagnosis showing 
 *AI check:* Compare the MongoDB Service with the MongoDB Pod. The Service exposes `27017`, but its `targetPort` is `27018`. MongoDB listens on `27017`. The Pod can be Ready even though the Service forwards to the wrong port. Verify the evidence yourself; do not change Secrets or images.
 ====
 
+[NOTE]
+====
+Lightspeed may answer with *Error querying OpenShift Lightspeed service: Lightspeed stopped the operation because a tool result failed the safety inspection.* This is transient. Resend the same prompt, or ask Lightspeed to try again.
+
+image::module01-04-safety-inspection-error.png[Lightspeed error: a tool result failed the safety inspection,width=700,link=self,window=_blank]
+====
+
 *Checkpoint 4:* Lightspeed identifies that `mongodb-nationalparks` sends traffic to `27018`, but MongoDB listens on `27017`.
 
-== Mission 5: Approve and verify Lightspeed's MongoDB Service repair (3 minutes)
+== Mission 5: Approve and verify Lightspeed's MongoDB Service repair
 
 The goal is to have *Lightspeed* perform one approved MCP write, not just describe a command for you to run. A chat message saying "I request approval" is *not* a tool approval. The required approval appears as a separate tool approval request in the Lightspeed interface.
 
@@ -399,13 +406,27 @@ Reopen the Service YAML or repeat the terminal check. Continue when the Service 
 
 === Confirm the recovery
 
-. Open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/all[View National Parks data,window=_blank]. When it returns an empty JSON array, open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/load[Load National Parks data,window=_blank] once, then reopen the data URL. If records are already present, proceed directly to the map. An HTTP error means the read path still needs repair.
+[IMPORTANT]
+====
+*Required for everyone:* complete this section after the Service repair, whether Lightspeed or the manual fallback performed it. The repaired MongoDB starts with no park records, so you must load the dataset once here.
+====
+
+. Open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/all[View National Parks data,window=_blank]. When it returns an empty JSON array, open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/load[Load National Parks data,window=_blank] once, then reopen the data URL. If records are already present, proceed directly to the map. An HTTP error means the read path still needs repair. To do the same from the Showroom Terminal, run:
++
+[source,bash,subs="attributes+",role=execute]
+----
+API="https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}"
+[ "$(curl -fsS "$API/ws/data/all" | jq length)" -gt 0 ] || curl -fsS "$API/ws/data/load"
+curl -fsS "$API/ws/data/all" | jq length
+----
++
+The last command should print a count greater than zero (2893 in the captured run). Call the load endpoint only once: it deletes and reloads the collection.
 +
 image::module01-05-records-loaded.jpg[Load endpoint reporting 2893 items inserted in this fresh database,width=525,link=self,window=_blank]
 
 *Checkpoint 5:* The MongoDB Service returns `27017 -> 27017` and the API reads park data. Record whether Lightspeed executed an *approved* MCP write or you used the manual fallback. In both cases, the repair changes one field on the Service.
 
-== Mission 6: Verify the National Parks map (3 minutes)
+== Mission 6: Verify the National Parks map
 
 . Open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/all[National Parks data,window=_blank] and https://parksmap-{user}-demo.{openshift_cluster_ingress_domain}/ws/backends/list[ParksMap backend list,window=_blank]. The first should contain park records. The second should contain backend ID `nationalparks` and display name `National Parks (PY)`. To check both public Routes from the Showroom Terminal, run:
 +
@@ -443,7 +464,7 @@ Reopen the backend list and map. Record whether discovery required the restart. 
 
 *Checkpoint 6:* The Route works, backend discovery works and the map shows markers. **Mission complete!**
 
-== Mission complete: You recovered National Parks (1 minute)
+== Mission complete: You recovered National Parks
 
 [cols="2,3",options="header"]
 |===
@@ -460,16 +481,9 @@ You used Lightspeed to diagnose a MongoDB Service port mismatch, propose a preci
 
 xref:module-02-gitops-onboarding-multitenancy.adoc[Continue to Module 2: GitOps Onboarding & Multitenancy]
 
-=== OpenShift 5 capability reflection (1 minute)
+=== OpenShift 5 capability reflection
 
-Before moving into GitOps, inspect the *actual* cluster version:
-
-[source,bash,subs="attributes+",role=execute]
-----
-oc version
-----
-
-Compare the three capabilities you just used: *Project Felt* is the updated OpenShift 5 console experience; the built-in *MCP server* is an OpenShift 5 platform capability whose write tools and approval workflow still depend on the separately configured Lightspeed integration; and Deployments, Services, Routes, RBAC and GitOps are well-established OpenShift/Kubernetes capabilities, **not** newly introduced in OpenShift 5. Later modules add instructor-prepared COO/Perses for metrics; it is not a per-student installation step.
+You have been working on *OpenShift 5*. Before moving into GitOps, compare the three capabilities you just used: *Project Felt* is the updated OpenShift 5 console experience; the built-in *MCP server* is an OpenShift 5 platform capability whose write tools and approval workflow still depend on the separately configured Lightspeed integration; and Deployments, Services, Routes, RBAC and GitOps are well-established OpenShift/Kubernetes capabilities, **not** newly introduced in OpenShift 5. Later modules add instructor-prepared COO/Perses for metrics; it is not a per-student installation step.
 
 == Troubleshooting quick reference
 
