@@ -15,9 +15,9 @@ oc whoami | grep -Fx -- '{user}'
 
 Use your assigned `{user}` credentials. Do not share passwords or reuse this disposable workshop password.
 
-In Modules 1 and 2 you deployed two healthy National Parks stacks. Now operate them as a platform engineer: distinguish *resource usage* from *requests, limits and quota*, and make an evidence-based, source-controlled adjustment to ParksMap. This replaces the former duplicate readiness-probe incident; the single readiness incident now lives in Module 4.
+In Modules 1 and 2 you deployed two healthy National Parks stacks. Now operate them as a platform engineer: distinguish *resource usage* from *requests, limits and quota*, and make an evidence-based, source-controlled adjustment to ParksMap.
 
-*Estimated time: 25 minutes* (five missions). No additional operator installation, cluster-wide quota change, PriorityClass or AgenticRun is required of students.
+*Estimated time: 25 minutes* (five missions).
 
 [cols="1,3",options="header"]
 |===
@@ -52,7 +52,7 @@ bash prepare-module03-baseline.sh
 If the helper reports that the workspace repository is missing, the instructor must reconcile the existing tenant Gitea import. Do not retry unrelated credentials or create a second repository.
 ====
 
-== Mission 1: Inspect your baseline and resource commitments (4 minutes)
+== Mission 1: Inspect your baseline and resource commitments
 
 . Establish namespaced CLI context and verify that both National Parks stacks are healthy:
 +
@@ -84,9 +84,16 @@ image::module03-s01-student-deployment-baseline.png[S01: verify baseline student
 
 *Checkpoint 1:* Both stacks are healthy and you recorded ParksMap's CPU/memory requests and limits.
 
-== Mission 2: Inspect real CPU and memory evidence (5 minutes)
+== Mission 2: Inspect real CPU and memory evidence
 
-. In OpenShift 5 select *Observe → Dashboards (Perses)*. Select *your own* +$GITOPS_NAMESPACE+ project, then the instructor-provisioned dashboard *OpenShift 5 | National Parks & WeatherNow* (+PersesDashboard/workshop-workloads+). Set the time range to *Last 1 hour* and identify ParksMap CPU, memory working set, restart and readiness panels. This dashboard can only be used after the instructor has verified its datasource cannot query another student’s metrics.
+. *Console:* open *Observe → Dashboards (Perses)* and set:
++
+* *Project:* `{user}-gitops`
+* *Dashboard:* *OpenShift 5 | National Parks & WeatherNow* (+PersesDashboard/workshop-workloads+)
+* *Time range:* *Last 1 hour*
++
+Find the ParksMap panels for CPU, memory working set, restarts and readiness.
+. *Terminal:* check that the dashboard and its datasource exist:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -94,9 +101,13 @@ oc get persesdashboard workshop-workloads -n "$GITOPS_NAMESPACE" || echo "Perses
 oc get persesdatasource workshop-workloads -n "$GITOPS_NAMESPACE" || echo "Tenant datasource unavailable; do not use operator accelerators datasource."
 ----
 +
-If either resource is unavailable, *do not create datasources or copy monitoring Secrets*. Use *Observe → Metrics* or the namespaced CLI and record Perses as not configured. The built-in *Application Performance Monitoring (APM)* dashboard is not a substitute for workload CPU/memory metrics from this application. If the dashboard says *No data*, verify time range and project; missing data does not mean usage is zero.
+
+. Open *Observe → Metrics*.
 +
-. If Perses shows *No dashboards found* or a panel reports an error, record the exact message and open *Observe → Metrics*. Choose your GitOps project and run each of these queries over the same time range. Read the CPU result in cores and the memory result in MiB. Record two readings at different times.
+* Choose your GitOps project.
+* Run each query below over the same time range.
+* Read CPU in cores and memory in MiB.
+* Record two readings at different times.
 +
 [source,text,subs="attributes+",role=copypaste]
 ----
@@ -108,7 +119,7 @@ sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{user}-gitops",c
 max by (pod) (container_memory_working_set_bytes{namespace="{user}-gitops",container="parksmap"}) / 1048576
 ----
 
-. Read current sampled usage as a second source:
+. *Terminal:* read current sampled usage as a second source:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -121,7 +132,7 @@ If metrics are missing, do *not* infer resource usage from limits or invent a ut
 
 image::module03-s02-resource-usage-quotas.png[S02: shared resource controls and workload baseline, width=850]
 
-These examples use the native *Observe → Metrics* fallback in a project where Perses showed *No dashboards found*. Read memory in MiB and CPU in cores.
+These examples use the native *Observe → Metrics* fallback in a project where Perses was not available. Read memory in MiB and CPU in cores.
 
 image::module03-s05-native-workload-memory.png[S05: Native Observe Metrics graph of the ParksMap memory working set in MiB, width=850]
 
@@ -131,9 +142,9 @@ image::module03-s06-native-cpu-usage.png[S06: Native Observe Metrics graph of Pa
 
 *Checkpoint 2:* You can explain measured usage, requests, limits and restarts, and show the approved Perses dashboard or an authentic native-metrics fallback if the tenant-safe datasource is not ready.
 
-== Mission 3: Assess shared quota headroom (5 minutes)
+== Mission 3: Assess shared quota headroom
 
-. Inspect the existing namespace-scoped view of the shared tenant quota:
+. *Terminal:* inspect the existing namespace-scoped view of the shared tenant quota:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -145,9 +156,15 @@ fi
 oc describe deployment parksmap -n "$GITOPS_NAMESPACE"
 ----
 +
-Do not add quota figures from +$LAB_NAMESPACE+ and +$GITOPS_NAMESPACE+: they are two views of the same tenant allocation. Rollout surge can briefly require extra requests and limits because old and replacement Pods coexist.
+Notes:
++
+* Do not add quota figures from `{user}-demo` and `{user}-gitops`. They are two views of the same tenant allocation.
+* Rollout surge can briefly require extra requests and limits, because old and replacement Pods coexist.
 
-. Try the quota admission decision without scheduling a Pod. One small request should fit. The second requests the tenant's entire CPU-request allocation while other workloads already hold part of it. The server checks both dry runs against the same live quota.
+. *Terminal:* try the quota admission decision without scheduling a Pod. The server checks both dry runs against the same live quota:
++
+* The first, small request should fit.
+* The second requests the tenant's entire CPU-request allocation while other workloads already hold part of it.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -172,9 +189,18 @@ CPU_CAP=$(oc get appliedclusterresourcequota "tenant-$STUDENT" -n "$GITOPS_NAMES
   quota_trial 25m && quota_trial "$CPU_CAP"
 ----
 +
-Record the small Pod's dry-run name and the second admission response. A quota rejection must name the exceeded quota and identify requested, used and allowed resources. If a LimitRange, missing permission or unavailable quota stops the check, record that cause and have the instructor verify a usable quota example. Neither dry run consumes capacity. Compare the available headroom with the extra Pod that a rolling update may need.
+Record:
 +
-If you use only the console, open *Search* in `{user}-gitops`, select `AppliedClusterResourceQuota` and inspect `tenant-{user}` for used and hard values. Record the available capacity. Leave both admission checks pending until you have the two server responses from a terminal signed in as `{user}`.
+* the small Pod's dry-run name
+* the second admission response. A quota rejection must name the exceeded quota and identify requested, used and allowed resources.
++
+Notes:
++
+* Neither dry run consumes capacity.
+* Compare the available headroom with the extra Pod that a rolling update may need.
+* If a LimitRange, missing permission or unavailable quota stops the check, record that cause and have the instructor verify a usable quota example.
++
+*Console alternative:* open *Search* in `{user}-gitops`, select `AppliedClusterResourceQuota` and inspect `tenant-{user}` for used and hard values. Record the available capacity. Leave both admission checks pending until you have the two server responses from a terminal signed in as `{user}`.
 
 . Decide whether a resource change is justified. Use this *bounded training decision table*, not a guessed production recommendation:
 +
@@ -191,9 +217,9 @@ These are intentionally narrow options for a disposable lab. Do not lower memory
 
 *Checkpoint 3:* Write down your observation, the selected request value (including a justified *no change*), and how rolling-update surge affects quota.
 
-== Mission 4: Make a safe GitOps sizing change (7 minutes)
+== Mission 4: Make a safe GitOps sizing change
 
-. In *your own Gitea main branch* open +national-parks/04-parksmap-frontend.yaml+ and locate:
+. *Console (Gitea):* in *your own Gitea main branch* open +national-parks/04-parksmap-frontend.yaml+ and locate:
 +
 [source,yaml,role=copypaste]
 ----
@@ -206,20 +232,21 @@ resources:
     memory: 768Mi
 ----
 +
-Modify only the supported request field if the measurement supports the adjustment. Do *not* change the image, readiness port (+http+), Service, RBAC or database. Keep the limits shown above. If the data does not justify any change, document *no change* and proceed to Mission 5; this is a valid real-world sizing decision.
-. Commit any selected adjustment using:
+* Modify only the supported request field, and only if the measurement supports the adjustment.
+* Do *not* change the image, readiness port (+http+), Service, RBAC or database.
+* Keep the limits shown above.
+* If the data does not justify any change, document *no change* and proceed to Mission 5. This is a valid real-world sizing decision.
+. *Console (Gitea):* commit any selected adjustment using:
 +
 [source,text,role=copypaste]
 ----
 tune(module03): adjust ParksMap resources from observed usage
 ----
 +
-. Verify that Auto-Sync, not an +oc patch+, updates the Deployment:
+. *Terminal:* verify that Auto-Sync, not an +oc patch+, updates the Deployment:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-curl -fsSLo check-release.py "https://showroom-{user}-showroom.{openshift_cluster_ingress_domain}/www/modules/_attachments/check-release.py" &&
-python3 check-release.py {user} national-parks-settings synced &&
 oc rollout status deployment/parksmap -n "$GITOPS_NAMESPACE" --timeout=180s
 oc get deployment parksmap -n "$GITOPS_NAMESPACE" -o json | jq '.spec.template.spec.containers[0].resources'
 ----
@@ -228,7 +255,7 @@ If the rollout becomes blocked by quota, do not raise quota or delete other work
 
 *Checkpoint 4:* Show either a justified Git commit and live request change, *or* recorded evidence explaining why no adjustment was safe.
 
-== Mission 5: Confirm health and explain the decision (4 minutes)
+== Mission 5: Confirm health and explain the decision
 
 . Verify your change did not affect application connectivity or the original National Parks deployment:
 +
@@ -273,7 +300,7 @@ image::module03-s03-healthy-routes-endpoints.png[S03: healthy National Parks end
 
 == Completion check
 
-You are ready for Module 4 when you can explain *usage versus requests versus limits versus quota*, justify a bounded tuning or no-change decision, and show both National Parks stacks healthy. All Bash commands retain the Showroom Execute control; no student-created AgenticRuns or global policy changes are involved.
+You are ready for Module 4 when you can explain *usage versus requests versus limits versus quota*, justify a bounded tuning or no-change decision, and show both National Parks stacks healthy.
 
 image::module03-s04-gitea-frontend-source.png[S04: student-owned Gitea manifest used for bounded tuning, width=850]
 
