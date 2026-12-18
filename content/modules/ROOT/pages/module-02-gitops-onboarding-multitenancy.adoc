@@ -310,28 +310,36 @@ Kubernetes RBAC, not the AI prompt, controls your actual permissions.
 
 == Tenant access and network isolation
 
-This section tests tenant isolation.
+In this section you test two controls on a temporary web service, the *canary*.
 
-* *Same student:* traffic between your `{user}-demo` and `{user}-gitops` projects.
-* *Reference tenant:* the instructor-provisioned +lb1858-reference-tenant+ runs a probe (service account `probe-{user}`) from outside your tenant. It sends an HTTP request to your temporary canary and tries to read one workshop ConfigMap through the API. You can read its results. It has no credentials for your account.
+* *Network policy* decides who can connect to the canary.
+* *RBAC* decides who can read one ConfigMap through the API.
 
-. Confirm you are still signed in as the assigned student and can create policies in your GitOps namespace:
+Three clients test them:
+
+[cols="1,2",options="header"]
+|===
+| Client | What it does
+| Your GitOps backend | Calls the canary from `{user}-gitops`
+| Your Module 1 backend | Calls the canary from `{user}-demo`
+| Reference tenant | An instructor-run probe, +lb1858-reference-tenant+, outside your tenant. Every 10 seconds it calls the canary and tries to read the ConfigMap. You can read its results, but it has no access to your account.
+|===
+
+=== Step 1: Set up
+
+. Set the variables used below. Run this again if you open a new Terminal tab:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-oc whoami
-oc auth can-i create networkpolicies.networking.k8s.io -n "$GITOPS_NAMESPACE"
-oc get deployment nationalparks -n "$LAB_NAMESPACE"
-oc get deployment nationalparks -n "$GITOPS_NAMESPACE"
+export LAB_NAMESPACE={user}-demo
+export GITOPS_NAMESPACE={user}-gitops
+export NETCHECK_URL=http://workshop-netcheck.$GITOPS_NAMESPACE.svc.cluster.local:8080/
 ----
-+
-If permission is not +yes+, use the instructor demonstration and do not request a broad role.
-
-. Create the temporary test canary and its *internal* Service in your own GitOps namespace:
+. Create the canary and its internal Service:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-cat <<'YAML' | oc apply -n "$GITOPS_NAMESPACE" -f -
+oc apply -n "$GITOPS_NAMESPACE" -f - <<'YAML'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -374,98 +382,86 @@ spec:
 YAML
 oc rollout status deployment/workshop-netcheck -n "$GITOPS_NAMESPACE" --timeout=120s
 ----
-+
-. Allow the test clients to reach the canary. This temporary policy selects only the canary, so it works even when the project has default-deny ingress. It also sets the reference tenant variables used by later steps.
+. Apply a *baseline* network policy. It allows your two backends and the reference probe to reach the canary:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-PEER_NS=lb1858-reference-tenant
-PEER_SA=probe-{user}
-PEER_POD="$PEER_SA-0"
-allow_canary_clients() {
-  oc apply -n "$GITOPS_NAMESPACE" -f - <<YAML
+oc apply -n "$GITOPS_NAMESPACE" -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: workshop-netcheck-baseline
 spec:
   podSelector:
-    matchLabels: {app: workshop-netcheck}
-  policyTypes: [Ingress]
+    matchLabels:
+      app: workshop-netcheck
+  policyTypes:
+    - Ingress
   ingress:
-    - ports: [{protocol: TCP, port: 8080}]
+    - ports:
+        - protocol: TCP
+          port: 8080
       from:
         - podSelector: {}
         - namespaceSelector:
-            matchLabels: {kubernetes.io/metadata.name: "$LAB_NAMESPACE"}
+            matchLabels:
+              kubernetes.io/metadata.name: $LAB_NAMESPACE
         - namespaceSelector:
-            matchLabels: {kubernetes.io/metadata.name: lb1858-reference-tenant}
+            matchLabels:
+              kubernetes.io/metadata.name: lb1858-reference-tenant
           podSelector:
-            matchLabels: {app.kubernetes.io/instance: "$PEER_SA"}
+            matchLabels:
+              app.kubernetes.io/instance: probe-{user}
 YAML
-}
-allow_canary_clients &&
-  oc delete networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE" --ignore-not-found
-oc delete rolebinding,role workshop-info-reader -n "$GITOPS_NAMESPACE" --ignore-not-found
-----
-+
-. Verify that both of your backends and the reference client can reach the canary:
-+
-[source,bash,subs="attributes+",role=execute]
-----
-NETCHECK_URL="http://workshop-netcheck.$GITOPS_NAMESPACE.svc.cluster.local:8080/"
-local_http() {
-  oc exec -n "$1" deployment/nationalparks -- python3 -c 'import sys, urllib.request; r=urllib.request.urlopen(sys.argv[1],timeout=5); print(r.status); sys.exit(r.status != 200)' "$NETCHECK_URL"
-}
-peer_check() {
-  local expected_api="$1" expected_http="$2" since line ips
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  ips=$(oc get service workshop-netcheck -n "$GITOPS_NAMESPACE" -o json |
-        jq -ec '.spec.clusterIPs') || return 1
-  for attempt in {1..18}; do
-    line=$(oc logs -n "$PEER_NS" "pod/$PEER_POD" -c probe --since-time="$since" --tail=1) || return 1
-    if jq -en --argjson row "${line:-null}" --arg ns "$GITOPS_NAMESPACE" \
-       --arg http "$expected_http" --argjson api "$expected_api" --argjson ips "$ips" \
-       '$row != null and $row.namespace == $ns and $row.http == $http and
-        $row.configMapHTTP == $api and ($ips | index($row.serviceIP)) != null' >/dev/null; then
-      printf 'Reference tenant: %s\n' "$line"
-      return 0
-    fi
-    sleep 4
-  done
-  printf 'Check incomplete. Last reference observation: %s\n' "$line" >&2
-  return 1
-}
-test "$(oc whoami)" = "{user}" && local_http "$GITOPS_NAMESPACE" &&
-  local_http "$LAB_NAMESPACE" && peer_check 403 200
-----
-+
-Continue only when:
-+
-* both local requests print `200`
-* the reference tenant reports HTTP `200` from the canary
-* the reference tenant reports API `403` for the ConfigMap
-+
-A missing pod, an RBAC error from +oc exec+, a DNS error or a refused connection needs investigation first.
-
-. *Grant read access.* Let the reference identity read the single lab ConfigMap. The Role and RoleBinding live in your GitOps namespace. The reference API response should change from `403` to `200`; its HTTP connection still succeeds.
-+
-[source,bash,subs="attributes+",role=execute]
-----
-oc create role workshop-info-reader -n "$GITOPS_NAMESPACE" --verb=get \
-  --resource=configmaps --resource-name=national-parks-gitops-info --dry-run=client -o yaml |
-  oc apply -n "$GITOPS_NAMESPACE" -f -
-oc create rolebinding workshop-info-reader -n "$GITOPS_NAMESPACE" --role=workshop-info-reader \
-  --serviceaccount="$PEER_NS:$PEER_SA" --dry-run=client -o yaml |
-  oc apply -n "$GITOPS_NAMESPACE" -f -
-peer_check 200 200
 ----
 
-. *Isolate the canary.* Apply a same-namespace ingress policy, then remove the baseline policy (allow rules are additive). Afterwards only Pods *in your GitOps namespace* can reach +workshop-netcheck+. The policy does not select ParksMap, MongoDB, Argo CD or other students' resources:
+=== Step 2: Check the baseline
+
+. Call the canary from your GitOps backend and from your Module 1 backend. Each should print `200`:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-cat <<'YAML' | oc apply -n "$GITOPS_NAMESPACE" -f -
+oc exec -n "$GITOPS_NAMESPACE" deploy/nationalparks -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$NETCHECK_URL"
+oc exec -n "$LAB_NAMESPACE" deploy/nationalparks -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$NETCHECK_URL"
+----
+. Read the latest reference tenant result. Wait about 15 seconds first so the probe sees the canary:
++
+[source,bash,subs="attributes+",role=execute]
+----
+sleep 15
+oc logs -n lb1858-reference-tenant probe-{user}-0 -c probe --tail=1 | jq -c '{http, configMapHTTP}'
+----
++
+Expected: `{"http":"200","configMapHTTP":403}`. The probe reaches the canary (`http` is `200`), but it is not allowed to read the ConfigMap (`configMapHTTP` is `403`). Use this same command after each change below.
+
+=== Step 3: Grant the probe read access (RBAC)
+
+. Let the probe read one ConfigMap:
++
+[source,bash,subs="attributes+",role=execute]
+----
+oc create role workshop-info-reader -n "$GITOPS_NAMESPACE" \
+  --verb=get --resource=configmaps --resource-name=national-parks-gitops-info
+oc create rolebinding workshop-info-reader -n "$GITOPS_NAMESPACE" \
+  --role=workshop-info-reader --serviceaccount=lb1858-reference-tenant:probe-{user}
+----
+. Wait 15 seconds, then read the probe result:
++
+[source,bash,subs="attributes+",role=execute]
+----
+sleep 15
+oc logs -n lb1858-reference-tenant probe-{user}-0 -c probe --tail=1 | jq -c '{http, configMapHTTP}'
+----
++
+Expected: `{"http":"200","configMapHTTP":200}`. Only the API result changed.
+
+=== Step 4: Isolate the canary (network policy)
+
+. Allow only Pods in your own GitOps namespace to reach the canary, then remove the baseline:
++
+[source,bash,subs="attributes+",role=execute]
+----
+oc apply -n "$GITOPS_NAMESPACE" -f - <<'YAML'
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -483,66 +479,116 @@ spec:
         - protocol: TCP
           port: 8080
 YAML
-oc get networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE" &&
-  oc delete networkpolicy workshop-netcheck-baseline -n "$GITOPS_NAMESPACE" --ignore-not-found
-oc describe networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE"
+oc delete networkpolicy workshop-netcheck-baseline -n "$GITOPS_NAMESPACE"
 ----
-+
-. *Test after the policy.* Expect local HTTP `200`, a reference tenant TCP connect timeout, and a successful ConfigMap read. This shows which control took effect: the network policy blocks HTTP, while RBAC allows the API read.
+. Call the canary from both backends again:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-local_http "$GITOPS_NAMESPACE" && peer_check 200 connect_timeout
+oc exec -n "$GITOPS_NAMESPACE" deploy/nationalparks -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$NETCHECK_URL"
+oc exec -n "$LAB_NAMESPACE" deploy/nationalparks -- curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$NETCHECK_URL"
 ----
 +
-A DNS error, a refused connection or an unrelated command failure leaves the checkpoint incomplete.
+Expected: `200` for the GitOps backend, then `000` and "exit code 28" for the Module 1 backend. `000` means the connection timed out: the network policy blocked it.
+. Wait 15 seconds, then read the probe result:
++
+[source,bash,subs="attributes+",role=execute]
+----
+sleep 15
+oc logs -n lb1858-reference-tenant probe-{user}-0 -c probe --tail=1 | jq -c '{http, configMapHTTP}'
+----
++
+Expected: `{"http":"connect_timeout","configMapHTTP":200}`. The network is blocked, but the API read still works. The two controls are independent.
 
-. *Revoke read access.* With the ingress policy still in place, the reference API call should return `403` and its connection should still time out. The block also checks that your own account cannot patch a protected namespace.
-+
-[source,bash,subs="attributes+",role=execute]
-----
-oc delete rolebinding,role workshop-info-reader -n "$GITOPS_NAMESPACE" --ignore-not-found &&
-  peer_check 403 connect_timeout &&
-  test "$(oc auth can-i patch deployments.apps -n openshift-config)" = no &&
-  echo 'Protected namespace: no'
-----
-+
-The block prints +Protected namespace: no+ only after the peer check succeeds and OpenShift denies the protected-namespace permission. An unexpected grant or an authentication error leaves the checkpoint incomplete.
+=== Step 5: Revoke the probe's read access
 
-. *Restore connectivity.* Reapply the baseline, remove the same-namespace restriction, and confirm the reference tenant regains HTTP `200`:
+. Delete the Role and RoleBinding:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-allow_canary_clients &&
-  oc delete networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE" --ignore-not-found=true &&
-  peer_check 403 200 && local_http "$GITOPS_NAMESPACE"
+oc delete rolebinding,role workshop-info-reader -n "$GITOPS_NAMESPACE"
 ----
-+
-Once the checks above succeed, remove the canary:
+. Wait 15 seconds, then read the probe result and check your own permissions:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-oc delete service workshop-netcheck -n "$GITOPS_NAMESPACE" --ignore-not-found=true
-oc delete deployment workshop-netcheck -n "$GITOPS_NAMESPACE" --ignore-not-found=true
-oc delete networkpolicy workshop-netcheck-baseline -n "$GITOPS_NAMESPACE" --ignore-not-found=true
+sleep 15
+oc logs -n lb1858-reference-tenant probe-{user}-0 -c probe --tail=1 | jq -c '{http, configMapHTTP}'
+oc auth can-i patch deployments.apps -n openshift-config
+----
++
+Expected: `{"http":"connect_timeout","configMapHTTP":403}`, then `no`. You cannot change a protected namespace.
+
+=== Step 6: Restore connectivity and clean up
+
+. Reapply the baseline policy and remove the isolation policy:
++
+[source,bash,subs="attributes+",role=execute]
+----
+oc apply -n "$GITOPS_NAMESPACE" -f - <<YAML
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workshop-netcheck-baseline
+spec:
+  podSelector:
+    matchLabels:
+      app: workshop-netcheck
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+      from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: $LAB_NAMESPACE
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: lb1858-reference-tenant
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: probe-{user}
+YAML
+oc delete networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE"
+----
+. Wait 15 seconds, then confirm the probe reaches the canary again:
++
+[source,bash,subs="attributes+",role=execute]
+----
+sleep 15
+oc logs -n lb1858-reference-tenant probe-{user}-0 -c probe --tail=1 | jq -c '{http, configMapHTTP}'
+----
++
+Expected: `{"http":"200","configMapHTTP":403}`.
+. Remove the canary and its policy:
++
+[source,bash,subs="attributes+",role=execute]
+----
+oc delete service/workshop-netcheck deployment/workshop-netcheck \
+  networkpolicy/workshop-netcheck-baseline -n "$GITOPS_NAMESPACE"
 oc get deployment parksmap nationalparks mongodb-nationalparks -n "$GITOPS_NAMESPACE"
 ----
 
-[cols="3,1,1,1",options="header"]
+=== Summary
+
+[cols="3,1,1,1,1",options="header"]
 |===
-| State | Local HTTP | Reference tenant HTTP | Reference tenant ConfigMap
-| Baseline | 200 | 200 | 403
-| Named read granted | 200 | 200 | 200
-| Ingress policy applied | 200 | TCP connect timeout | 200
-| Named read revoked | 200 | TCP connect timeout | 403
-| Ingress policy removed | 200 | 200 | 403
+| State | GitOps backend | Module 1 backend | Probe `http` | Probe `configMapHTTP`
+| Baseline | 200 | 200 | 200 | 403
+| Read granted | 200 | 200 | 200 | 200
+| Canary isolated | 200 | blocked | connect_timeout | 200
+| Read revoked | 200 | blocked | connect_timeout | 403
+| Restored | 200 | 200 | 200 | 403
 |===
 
-The following five reference-client log excerpts show baseline, grant, isolation, revocation and recovery in time order. Compare the +http+ and +configMapHTTP+ fields for the same Service.
+The log excerpts below show the same five states in time order.
 
 image::module02-s12-tenant-rbac.png[S12: Reference client log excerpts from baseline&#44; read grant&#44; ingress isolation&#44; read revocation and restored connectivity, width=850]
 
-*Network checkpoint:* Record the observed results and the protected-namespace RBAC decision. A different error or a missing positive control leaves this checkpoint incomplete.
+*Network checkpoint:* Your results match the table, and `oc auth can-i patch deployments.apps -n openshift-config` returned `no`.
 
 == Mission complete
 
