@@ -15,23 +15,23 @@ oc login --server={openshift_api_url} --username={user} --password='{password}' 
 oc whoami | grep -Fx -- '{user}'
 ----
 
-Verify that +oc whoami+ returns {user}. This is a disposable lab environment: the + -p + option can expose your password in shell history and process listings. Do not reuse this password on a personal or production cluster.
+Verify that +oc whoami+ returns {user}. This is a disposable lab environment: the +--password+ option can expose your password in shell history and process listings. Do not reuse this password on a personal or production cluster.
 
 
 In Module 1 you deployed National Parks through the OpenShift 5 console and used Lightspeed to troubleshoot MongoDB. Now deploy an *independent, complete copy* through *Gitea + the GA OpenShift GitOps console plug-in*, using Git as the source of truth.
 
 The original application stays in *{user}-demo*. The new ParksMap frontend, Python API and MongoDB 8 stack deploys into *{user}-gitops*. You will watch OpenShift build the Python image, initialize MongoDB, load park data and automatically reconcile a Gitea commit.
 
-*Duration:* approximately 65 minutes (45-minute core GitOps lab and 20-minute tenant isolation exercise), after instructor preflight of storage, builds, GitOps permissions, images and student Gitea repositories.
+*Duration:* 30 minutes.
 
 [cols="1,3",options="header"]
 |===
 | Time | Mission
-| 5 min | Check your student identity and the two projects
-| 7 min | Explore the full-stack source in your Gitea repository
-| 10 min | Create the Auto-Sync Application in the OpenShift GitOps console
-| 15 min | Watch GitOps build and deploy all three application tiers
-| 8 min | Commit a change, verify Auto-Sync and inspect tenant boundaries
+| 3 min | Check your student identity and the two projects
+| 5 min | Explore the full-stack source in your Gitea repository
+| 7 min | Create the Auto-Sync Application in the OpenShift GitOps console
+| 10 min | Watch GitOps build and deploy all three application tiers
+| 5 min | Commit a change, verify Auto-Sync and inspect tenant boundaries
 |===
 
 [IMPORTANT]
@@ -61,7 +61,7 @@ The original application stays in *{user}-demo*. The new ParksMap frontend, Pyth
 The screenshots follow one student seat. Use your assigned project and compare the displayed results with your own.
 ====
 
-== Mission 1: Verify your GitOps environment (5 minutes)
+== Mission 1: Verify your GitOps environment
 
 . In the Showroom *OCP Console* tab, sign in as *{user}*. Open *Projects* and confirm you can find *{user}-demo* and *{user}-gitops*. Both projects are automatically provisioned. The first hosts your original National Parks workloads and Gitea; the second hosts *Argo CD, its Application and the complete GitOps stack*. If either project is absent, stop and ask the instructor to check the privileged tenant bootstrap rather than creating a project manually.
 . In Showroom's *Terminal* tab, verify the student login completed at the start of the module:
@@ -81,65 +81,19 @@ The login at the beginning of this module uses a disposable lab password. Expect
 
 image::module02-s01-student-context.png[S01: The student’s two active projects in the OpenShift console, width=850]
 
-. Select project `{user}-gitops` in the console, open *OpenShift Lightspeed* and select *Troubleshooting*. Ask:
+. Select project `{user}-gitops` in the console and open *Workloads → Topology*. The Argo CD instance is already running. Check the application group `argocd` and its Deployments. The `national-parks-settings` Application does not exist yet; you create it in Mission 3.
 +
-[source,text,subs="attributes+"]
-----
-Use live read-only Kubernetes tools. In {user}-gitops report the Argo CD
-instance and Application/national-parks-settings if present.
-In each of {user}-demo and {user}-gitops, look up Deployment/parksmap,
-Deployment/nationalparks and Deployment/mongodb-nationalparks by name.
-For each, cite the namespace and ready/desired replicas, or the actual
-NotFound or access error. Do not read Secrets or change anything.
-----
-+
-Expand the tool calls. Under *Workloads → Deployments*, select each of your two projects in turn and look up all three names. If you completed Module 1, expect its three Deployments in the demo project. The GitOps Deployments can be absent before Mission 3. Record an access error as an unavailable read. Check the Application separately under *GitOps → Applications* in `{user}-gitops` or with `oc get applications.argoproj.io -n {user}-gitops`.
-
-Open *Workloads → Deployments* in the named project to verify a missing or unready result before drawing a conclusion. The figure shows a named lookup for the GitOps MongoDB Deployment.
-
-image::module02-s02-lightspeed-mcp-inspection.png[S02: Read-only Lightspeed inventory prompt and its one-ready-of-one MongoDB result in the GitOps project, width=850]
+image::module02-s01-argocd-topology.png[S01: Topology view of the argocd application group in the GitOps project, showing the Argo CD redis, server and application controller workloads,width=850]
 
 *Checkpoint 1:* You have verified your identity and confirmed that Argo CD, its Application and the GitOps workloads can all live in the pre-provisioned `{user}-gitops` project.
 
-== Mission 2: Explore the complete GitOps source in Gitea (7 minutes)
+== Mission 2: Explore the complete GitOps source in Gitea
 
 Each student has an editable Gitea copy of the workshop source. It is *not a live GitHub mirror*, so the instructor must have synchronized the up-to-date full-stack files before this class.
 
 . Open Showroom's *Gitea* tab and sign in as `{user}` with password `{password}`. Open the pre-provisioned *openshift-5-container-workspace* repository on branch *main*.
-. Open +national-parks/kustomization.yaml+. It must list the National Parks manifests:
-+
-[source,yaml]
-----
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - national-parks-gitops-info.yaml
-  - 00-mongodb-credentials.yaml
-  - 01-mongodb.yaml
-  - 02-nationalparks-backend.yaml
-  - 03-parksmap-discovery.yaml
-  - 04-parksmap-frontend.yaml
-  - 05-park-data-bootstrap.yaml
-----
-+
-The *national-parks/ directory is the main GitOps source*. If you see only national-parks-gitops-info.yaml in the resources list, the repository is stale. *Stop and notify the instructor*; do not deploy the outdated exercise.
-
-. Confirm those manifest files are in the same directory:
-+
-[source,text]
-----
-national-parks-gitops-info.yaml
-00-mongodb-credentials.yaml
-01-mongodb.yaml
-02-nationalparks-backend.yaml
-03-parksmap-discovery.yaml
-04-parksmap-frontend.yaml
-05-park-data-bootstrap.yaml
-----
-+
-image::module02-s03-gitea-source.png[S03: The national-parks Kustomization and its resource list in student Gitea, width=850]
-
-. Explore the files to identify what each one deploys:
+. Open the +national-parks/+ directory. It is the main GitOps source.
+. Open the files to see what each one deploys:
 +
 [cols="2,3",options="header"]
 |===
@@ -152,15 +106,13 @@ image::module02-s03-gitea-source.png[S03: The national-parks Kustomization and i
 | +05-park-data-bootstrap.yaml+ | PostSync Job that loads park records only if the database is empty
 | +national-parks-gitops-info.yaml+ | A Git-managed ConfigMap used to observe Auto-Sync later
 |===
-+
-. Copy the repository's HTTPS *Clone* URL. Do not use the public GitHub URL as your student's GitOps source.
 
 *Checkpoint 2:* You can identify the files for every tier in `national-parks/kustomization.yaml`.
 
-== Mission 3: Create the Auto-Sync Application through the console (10 minutes)
+== Mission 3: Create the Auto-Sync Application through the console
 
 . Open *OCP Console -> GitOps -> Applications* and set the *Project* selector to *{user}-gitops*, where the Argo CD instance now runs. Confirm the controller is ready before continuing.
-. Select *Create Application*. If *national-parks-settings* already exists in *{user}-gitops*, inspect it instead of creating a duplicate. If it exists in *{user}-demo*, **stop and ask your instructor to migrate the legacy setup**; two Applications must not manage the same workloads. For a fresh lab, paste the *entire* YAML below:
+. Select *Create Application*. Paste the *entire* YAML below:
 +
 [source,yaml,subs="attributes+"]
 ----
@@ -199,21 +151,24 @@ spec:
         maxDuration: 2m
 ----
 +
-The Gitea URL must match your own student repository. Argo CD builds the full stack from `national-parks/kustomization.yaml` because the source path is `national-parks`. The narrow ignoreDifferences exception allows the OpenShift ImageStream trigger to replace the Python backend image without Argo CD undoing that update.
+The Gitea URL must match your own student repository. Argo CD builds the full stack from `national-parks/kustomization.yaml` because the source path is `national-parks`.
 
 image::module02-s04-argocd-new-app.png[S04: Create Argo CD Application with the student Gitea source&#44; destination and automated sync policy, width=850]
 
-. Save or Create. Open *GitOps -> Applications -> national-parks-settings*. Explore *Details*, *Sources* and *Resources* (including the graphical view if available). You should see the MongoDB, backend, frontend and support objects. During startup, *OutOfSync*, *Missing* or *Progressing* can appear temporarily. Do **not** click manual Sync; automatic reconciliation is enabled.
+. Select *Create*, then open *GitOps → Applications → national-parks-settings*.
++
+Explore these tabs:
++
+* *Details*
+* *Sources*
+* *Resources*, including the graphical view if available
++
+You should see the MongoDB, backend, frontend and support objects.
++
+During startup, *OutOfSync*, *Missing* or *Progressing* can appear temporarily.
 
 image::module02-s05-argocd-initial-outofsync.png[S05: National Parks Application details during the first sync show OutOfSync and Progressing, width=850]
 
-[WARNING]
-.A healthy, synced ConfigMap-only Application is NOT the full-stack lab
-====
-If *national-parks-settings* shows *Healthy* and *Synced*, but the resource tree contains only `national-parks-gitops-info` (one ConfigMap), you are still running the *legacy exercise*. Do not accept the green status as success, and do not click *Sync*.
-
-Go back to Gitea and verify that `national-parks/kustomization.yaml` on `main` lists the seven National Parks manifests. If the student repository is stale, *stop and ask the instructor to synchronize it*. Changing upstream GitHub alone does not update your imported Gitea copy.
-====
 
 *Predict:* Where does the Application CR live, and where do its Deployments go?
 
@@ -232,13 +187,14 @@ oc get applications.argoproj.io "$ARGOCD_APP" -n "$GITOPS_NAMESPACE" \
 +
 Expected: national-parks source path, {user}-gitops target, and enabled=true, prune=false, selfHeal=true.
 
-*Checkpoint 3:* Your GitOps Application points to `national-parks` with Auto-Sync enabled. A *Healthy/Synced ConfigMap-only tree does not pass this checkpoint*. After reconciliation, the resource tree must include MongoDB, nationalparks and ParksMap Deployments. If those objects never appear, return to Mission 2 and check the Gitea source instead of treating the green status as evidence of a complete deployment.
+*Checkpoint 3:* Your GitOps Application points to `national-parks` with Auto-Sync enabled. After reconciliation, the resource tree must include MongoDB, nationalparks and ParksMap Deployments. If those objects never appear, return to Mission 2 and check the Gitea source instead of treating the green status as evidence of a complete deployment.
 
-== Mission 4: Watch GitOps deploy all three tiers (15 minutes)
+== Mission 4: Watch GitOps deploy all three tiers
 
 GitOps uses sync-wave ordering: create credentials and namespace-scoped permissions, prepare database storage, deploy MongoDB and the Python image build, then deploy the running Python API and ParksMap. A PostSync Job loads sample data when the application is healthy.
 
-. Watch the resource tree in *GitOps -> Applications*. In the Terminal, list the new resources:
+. *Console:* watch the resource tree in *GitOps → Applications → national-parks-settings*.
+. *Terminal:* list the new resources:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -261,7 +217,8 @@ oc get secret nationalparks-mongodb-parameters -n "$GITOPS_NAMESPACE" -o name
 
 image::module02-s06-argocd-initial-synced.png[S06: MongoDB&#44; the National Parks backend and ParksMap each have one of one Pods in the GitOps project, width=850]
 
-. Open *Builds -> Builds* for project *{user}-gitops*. Inspect +nationalparks-1+ (or the latest nationalparks build). It builds the Python source from Git using its Dockerfile and pushes to the +nationalparks:latest+ ImageStreamTag. Verify:
+. *Console:* open *Builds → Builds* for project *{user}-gitops* and inspect +nationalparks-1+ (or the latest nationalparks build). It builds the Python source from Git using its Dockerfile and pushes to the +nationalparks:latest+ ImageStreamTag.
+. *Terminal:* verify the build, ImageStreamTag and Deployment image:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -288,50 +245,31 @@ for workload in mongodb-nationalparks nationalparks parksmap; do
 done
 ----
 +
-Don't inspect Secret contents or commit passwords. The backend and MongoDB both reference the namespace-local Secret.
 
 image::module02-s08-gitea-commit.png[S08: The mongodb-nationalparks-data persistent volume claim is Bound with 1 GiB capacity, width=850]
 
-. The PostSync Job checks the collection before loading records. Find the two Route hosts and check real park data:
+. The PostSync Job checks the collection before loading records. *Console:* open the https://parksmap-{user}-gitops.{openshift_cluster_ingress_domain}/[GitOps ParksMap,window=_blank] link. ParksMap should display park markers.
+. *Terminal:* query the park data:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-API_HOST=$(oc get route national-parks-app -n "$GITOPS_NAMESPACE" \
-  -o jsonpath='{.spec.host}')
-MAP_HOST=$(oc get route parksmap -n "$GITOPS_NAMESPACE" \
-  -o jsonpath='{.spec.host}')
-
-printf 'ParksMap: https://%s\n' "$MAP_HOST"
-printf 'Park data: https://%s/ws/data/all\n' "$API_HOST"
-
-curl -fsS "https://$API_HOST/ws/data/all" | head -c 300
+curl -fsS "https://national-parks-app-{user}-gitops.{openshift_cluster_ingress_domain}/ws/data/all" | head -c 300
 printf '\n'
 ----
 +
-The dataset should be nonempty and ParksMap should display park markers. The API's /ws/healthz/ check alone does *not* verify MongoDB. The /ws/data/load endpoint deletes and reloads the collection; do not call it manually as a routine health check.
+The dataset should be nonempty. The API's /ws/healthz/ check alone does *not* verify MongoDB. The /ws/data/load endpoint deletes and reloads the collection; do not call it manually as a routine health check.
 
 image::module02-s09-argocd-drift.png[S09: The GitOps ParksMap route displays park markers and clusters on the map, width=850]
 
-*Predict:* Why is automatically calling /ws/data/load on every health check a bad idea?
-
-[%collapsible]
-====
-**Answer:** That endpoint deletes and reloads all park records. The PostSync loader checks whether the collection is empty first. This dataset is disposable workshop data, not a production database.
-====
-
 *Checkpoint 4:* The build completed, the database PVC is bound, all three Deployments are ready, and your separate ParksMap Route shows parks.
 
-*Small two-namespace footprint:* The three always-running Module 2 containers
-together request only *200m CPU and 512Mi memory*, with combined limits of
-*1150m CPU and 1920Mi memory*. The temporary build and two helper Jobs have
-separate, small limits. These settings help the shared tenant quota cover the
-original Module 1 application in `{user}-demo` *and* the independent GitOps
-stack in `{user}-gitops`. The Java frontend's memory cap is deliberately
-768Mi (rather than 512Mi) and its JVM heap is explicitly limited to avoid
-an out-of-memory restart. Keep resource changes in Gitea; do not patch
-GitOps-managed Deployments directly.
+*Small two-namespace footprint:* these settings let the shared tenant quota cover both the Module 1 application in `{user}-demo` and the GitOps stack in `{user}-gitops`.
 
-== Mission 5: Commit to Gitea and prove Auto-Sync (8 minutes)
+* *Always-running containers (3):* request *200m CPU and 512Mi memory*, with combined limits of *1150m CPU and 1920Mi memory*.
+* *Build and two helper Jobs:* temporary, with their own small limits.
+* *Java frontend:* memory cap is 768Mi, not 512Mi, and its JVM heap is limited to avoid an out-of-memory restart.
+
+== Mission 5: Commit to Gitea and prove Auto-Sync
 
 . In your *Gitea* repository edit **national-parks/national-parks-gitops-info.yaml**. Change just the message:
 +
@@ -341,7 +279,7 @@ data:
   message: "Updated through GitOps Auto-Sync"
 ----
 +
-Commit the change to the same +main+ branch tracked by Argo CD. Edit only the file already listed in +national-parks/kustomization.yaml+; a ConfigMap outside the Kustomization is not applied.
+Commit the change to the same +main+ branch tracked by Argo CD. Edit only the file already listed in +national-parks/kustomization.yaml+
 
 image::module02-s10-lightspeed-drift.png[S10: Student Gitea commit changing the message in national-parks-gitops-info.yaml, width=850]
 
@@ -350,40 +288,12 @@ image::module02-s10-lightspeed-drift.png[S10: Student Gitea commit changing the 
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-curl -fsSLo check-release.py "https://showroom-{user}-showroom.{openshift_cluster_ingress_domain}/www/modules/_attachments/check-release.py" &&
-python3 check-release.py {user} national-parks-settings synced &&
 oc get configmap national-parks-gitops-info -n "$GITOPS_NAMESPACE" -o json |
   jq -e '.data.message == "Updated through GitOps Auto-Sync"'
 ----
-+
-Compare the full revision printed by the check with the commit you just made in Gitea. The final expression must return +true+. On a repeat run choose a new message and use the same value in the check. The utility is also available as xref:attachment$check-release.py[a Showroom attachment].
 
-. Select `{user}-gitops` again and check that the Lightspeed mode selector shows *Troubleshooting* before asking:
-+
-[source,text,subs="attributes+"]
-----
-Use resources_get on ConfigMap/national-parks-gitops-info in {user}-gitops.
-Report the exact data.message from that tool result. Make a second
-resources_get call in the same namespace with apiVersion argoproj.io/v1alpha1,
-kind Application and name national-parks-settings. Cite the tool result for
-each read. Quote spec.source.targetRevision and the full 40-character
-status.sync.revision from the Argo CD object. If a tool result is missing,
-report that read as unavailable. Do not infer a revision, list workloads,
-execute commands, read Secrets or change resources.
-----
-+
-Open the tool result and compare the full SHA with the Gitea commit and the Terminal check above. A plausible SHA in a chat response can be wrong even when the branch and health are correct. If the values differ or a tool result is missing, record the discrepancy and use the matching Gitea and Argo CD revisions for this checkpoint.
 
-image::module02-s11-argocd-resynced.png[S11: The reconciled ConfigMap contains the message Updated through GitOps Auto-Sync, width=850]
-
-*Predict:* Do you have to click Sync after committing a change?
-
-[%collapsible]
-====
-**Answer:** No. Auto-Sync detects changes in Git and reconciles them automatically. Self-Heal can correct Kubernetes drift in GitOps-owned resources, and prune=false prevents automatic removal of resources deleted from Git.
-====
-
-. Check your tenant boundary and verify Module 1 still runs:
+. *Terminal:* check your tenant boundary and verify Module 1 still runs:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -393,13 +303,17 @@ oc get deployments parksmap nationalparks mongodb-nationalparks -n "$GITOPS_NAME
 oc get deployments parksmap nationalparks mongodb-nationalparks -n "$LAB_NAMESPACE"
 ----
 +
-Kubernetes RBAC, not the AI prompt, controls your actual permissions. The two stacks are independent; open https://parksmap-{user}-demo.{openshift_cluster_ingress_domain}/[your original Module 1 map,window=_blank] to confirm it still works.
+Kubernetes RBAC, not the AI prompt, controls your actual permissions.
+. *Console:* the two stacks are independent. Open https://parksmap-{user}-demo.{openshift_cluster_ingress_domain}/[your original Module 1 map,window=_blank] to confirm it still works.
 
 *Checkpoint 5:* You changed Git, not Kubernetes. Auto-Sync applied that change while the complete app and the Module 1 environment stayed intact.
 
-== Tenant access and network isolation (20 minutes)
+== Tenant access and network isolation
 
-You own `{user}-gitops` and `{user}-demo`. Traffic between those two projects is a *same-student cross-namespace* check. The instructor also provisions an independently administered reference tenant, +lb1858-reference-tenant+. Its service account `probe-{user}` tests two things from outside your tenant: an HTTP request to your disposable canary and an API read of the single workshop ConfigMap in your GitOps project. You can read your probe's results. It has no credentials for your student account.
+This section tests tenant isolation.
+
+* *Same student:* traffic between your `{user}-demo` and `{user}-gitops` projects.
+* *Reference tenant:* the instructor-provisioned +lb1858-reference-tenant+ runs a probe (service account `probe-{user}`) from outside your tenant. It sends an HTTP request to your temporary canary and tries to read one workshop ConfigMap through the API. You can read its results. It has no credentials for your account.
 
 . Confirm you are still signed in as the assigned student and can create policies in your GitOps namespace:
 +
@@ -461,7 +375,7 @@ YAML
 oc rollout status deployment/workshop-netcheck -n "$GITOPS_NAMESPACE" --timeout=120s
 ----
 +
-. Establish the allowed baseline. This temporary policy selects only the canary, allowing the test clients to reach it even when the project has default-deny ingress. If working in a pair, exchange your GitOps namespace names now and each enter +PARTNER_NS=user-PARTNER-gitops+ in your own Terminal, using your partner's actual namespace. Solo students can leave +PARTNER_NS+ unset.
+. Allow the test clients to reach the canary. This temporary policy selects only the canary, so it works even when the project has default-deny ingress. It also sets the reference tenant variables used by later steps.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -469,8 +383,6 @@ PEER_NS=lb1858-reference-tenant
 PEER_SA=probe-{user}
 PEER_POD="$PEER_SA-0"
 allow_canary_clients() {
-  local peer="${PARTNER_NS:-$GITOPS_NAMESPACE}"
-  [[ "$peer" =~ ^user-[a-z0-9-]+-gitops$ ]] || return 1
   oc apply -n "$GITOPS_NAMESPACE" -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -486,8 +398,6 @@ spec:
         - podSelector: {}
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: "$LAB_NAMESPACE"}
-        - namespaceSelector:
-            matchLabels: {kubernetes.io/metadata.name: "$peer"}
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: lb1858-reference-tenant}
           podSelector:
@@ -530,34 +440,15 @@ test "$(oc whoami)" = "{user}" && local_http "$GITOPS_NAMESPACE" &&
   local_http "$LAB_NAMESPACE" && peer_check 403 200
 ----
 +
-Continue only after both local requests print 200 and the reference tenant reports HTTP 200 from the canary and API 403 for the ConfigMap. A missing pod, an RBAC error running +oc exec+, a DNS error or a refused connection needs investigation before continuing.
+Continue only when:
++
+* both local requests print `200`
+* the reference tenant reports HTTP `200` from the canary
+* the reference tenant reports API `403` for the ConfigMap
++
+A missing pod, an RBAC error from +oc exec+, a DNS error or a refused connection needs investigation first.
 
-+
-For an optional cross-student rehearsal, pause at all three network checkpoints. Once both canaries and both baseline policies exist, run this from your own Terminal:
-+
-[source,bash,subs="attributes+",role=execute]
-----
-partner_http() {
-  [[ "$PARTNER_NS" =~ ^user-[a-z0-9-]+-gitops$ && "$PARTNER_NS" != "$GITOPS_NAMESPACE" ]] || return 1
-  oc exec -n "$GITOPS_NAMESPACE" deployment/nationalparks -- python3 -c '
-import http.client, sys
-conn = http.client.HTTPConnection("workshop-netcheck." + sys.argv[1] + ".svc", 8080, timeout=4)
-try:
-    conn.connect()
-except TimeoutError:
-    result = "connect_timeout"
-else:
-    conn.request("GET", "/")
-    result = str(conn.getresponse().status)
-print(result)
-sys.exit(result != sys.argv[2])' "$PARTNER_NS" "$1"
-}
-partner_http 200
-----
-+
-Both students should observe HTTP 200 before either applies the policy. Continue using the reference tenant checks below whether working alone or in a pair.
-
-. Grant the reference identity permission to read the single lab ConfigMap. The binding lives in your GitOps namespace. Observe the peer's actual API response change from 403 to 200 while its HTTP connection still succeeds.
+. *Grant read access.* Let the reference identity read the single lab ConfigMap. The Role and RoleBinding live in your GitOps namespace. The reference API response should change from `403` to `200`; its HTTP connection still succeeds.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -570,7 +461,7 @@ oc create rolebinding workshop-info-reader -n "$GITOPS_NAMESPACE" --role=worksho
 peer_check 200 200
 ----
 
-. Apply the same-namespace ingress policy, then remove the temporary baseline policy. NetworkPolicy allows are additive. With the baseline removed, only Pods *in the same GitOps namespace* should be able to contact +workshop-netcheck+. It does not select ParksMap, MongoDB, Argo CD or other students' resources:
+. *Isolate the canary.* Apply a same-namespace ingress policy, then remove the baseline policy (allow rules are additive). Afterwards only Pods *in your GitOps namespace* can reach +workshop-netcheck+. The policy does not select ParksMap, MongoDB, Argo CD or other students' resources:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -597,16 +488,16 @@ oc get networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE" &&
 oc describe networkpolicy workshop-netcheck-ingress -n "$GITOPS_NAMESPACE"
 ----
 +
-. Test the allowed client and the independently authenticated peer after policy. A peer TCP connect timeout to the same Service IP, a local HTTP 200, and a successful ConfigMap read establish which control took effect.
+. *Test after the policy.* Expect local HTTP `200`, a reference tenant TCP connect timeout, and a successful ConfigMap read. This shows which control took effect: the network policy blocks HTTP, while RBAC allows the API read.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
 local_http "$GITOPS_NAMESPACE" && peer_check 200 connect_timeout
 ----
 +
-In a paired rehearsal, wait for both policies, then each run +partner_http connect_timeout+ from your own backend. A DNS error, a refused connection or an unrelated command failure leaves the checkpoint incomplete.
+A DNS error, a refused connection or an unrelated command failure leaves the checkpoint incomplete.
 
-. Revoke the API read while the ingress policy is still in place. Verify that the reference API call returns 403 and its network connection still times out. Check your own account's protected-namespace permission.
+. *Revoke read access.* With the ingress policy still in place, the reference API call should return `403` and its connection should still time out. The block also checks that your own account cannot patch a protected namespace.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -618,7 +509,7 @@ oc delete rolebinding,role workshop-info-reader -n "$GITOPS_NAMESPACE" --ignore-
 +
 The block prints +Protected namespace: no+ only after the peer check succeeds and OpenShift denies the protected-namespace permission. An unexpected grant or an authentication error leaves the checkpoint incomplete.
 
-. Restore the known-client baseline, remove the same-namespace restriction and wait for the peer to regain HTTP 200. The baseline keeps the test usable on projects with default-deny ingress.
+. *Restore connectivity.* Reapply the baseline, remove the same-namespace restriction, and confirm the reference tenant regains HTTP `200`:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -627,7 +518,7 @@ allow_canary_clients &&
   peer_check 403 200 && local_http "$GITOPS_NAMESPACE"
 ----
 +
-In a paired rehearsal, wait for both policies to be removed, then each run +partner_http 200+. Once both participants have observed recovery, remove your own canary. Solo participants can clean up as soon as the reference and local checks above succeed.
+Once the checks above succeed, remove the canary:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
