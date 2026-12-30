@@ -284,7 +284,7 @@ image::module03-s03-healthy-routes-endpoints.png[S03: healthy National Parks end
 
 == Completion check
 
-You are ready for Module 4 when you can explain *usage versus requests versus limits versus quota*, justify a bounded tuning or no-change decision, and show both National Parks stacks healthy.
+You are ready for Module 4 when you can explain *usage versus requests versus limits versus quota* and show both National Parks stacks healthy.
 
 image::module03-s04-gitea-frontend-source.png[S04: student-owned Gitea manifest used for bounded tuning, width=850]
 

@@ -46,7 +46,7 @@ This module uses *your student Gitea repository and a separate Argo CD Applicati
 * *AgenticRuns are deferred for students.* No self-service runs or approvals are required; use Lightspeed and namespaced evidence.
 ====
 
-== Mission 1: Deploy or verify WeatherNow (6 minutes)
+== Mission 1: Deploy or verify WeatherNow
 
 . Log in with your assigned identity and select the existing GitOps namespace:
 +
@@ -73,8 +73,6 @@ curl -fsSLo setup-weathernow-gitops.sh \
 bash setup-weathernow-gitops.sh
 ----
 +
-If the script says the WeatherNow files are unavailable upstream, ask your instructor to merge/update the workshop source and your Gitea copy before continuing. This exercise must not edit the Module 2 National Parks Kustomization.
-+
 image::module04-s02-weather-gitops-setup.png[S02: WeatherNow Application Sources shows the main target revision and the weathernow path, width=850]
 
 . Verify the second Application and its tiny workload:
@@ -83,9 +81,6 @@ image::module04-s02-weather-gitops-setup.png[S02: WeatherNow Application Sources
 ----
 oc get application weathernow-lab -n "$NS" -o json | \
   jq '{sync:.status.sync.status, health:.status.health.status, revision:.status.sync.revision}'
-
-curl -fsSLo check-release.py "https://showroom-{user}-showroom.{openshift_cluster_ingress_domain}/www/modules/_attachments/check-release.py" &&
-python3 check-release.py {user} weathernow-lab healthy
 oc get deployment,service,route weathernow -n "$NS"
 oc rollout status deployment/weathernow -n "$NS" --timeout=120s
 export WEATHER_HOST="$(oc get route weathernow -n "$NS" -o jsonpath='{.spec.host}')"
@@ -98,7 +93,7 @@ image::module04-s03-weather-healthy-baseline.png[S03: WeatherNow Application det
 
 *Checkpoint 1:* WeatherNow works independently of National Parks.
 
-== Mission 2: Commit a deliberate readiness-probe fault (8 minutes)
+== Mission 2: Commit a deliberate readiness-probe faul
 
 A new deployment revision is released with a readiness probe aimed at the wrong port. The old version may continue serving HTTP 200 because Kubernetes keeps the previous ready Pod during RollingUpdate.
 
@@ -172,7 +167,7 @@ image::module04-s08-weather-pod-readiness.png[S08: WeatherNow Pods are both Runn
 
 *Checkpoint 2:* The live readinessProbe uses 18080, and the new revision is not ready.
 
-== Mission 3: Ask Lightspeed to investigate (10 minutes)
+== Mission 3: Ask Lightspeed to investigate
 
 . In *Lightspeed → Troubleshooting*, enter the following *read-only* request:
 +
@@ -211,15 +206,6 @@ oc get endpoints weathernow -n "$NS"
 * *Dashboard:* *OpenShift 5 | National Parks & WeatherNow* (instructor-provisioned)
 * *Time range:* a range spanning the WeatherNow failure
 +
-Inspect Ready Pods (0 or 1), restarts, CPU and memory. Compare the old Ready Pod with any new unready Pod. A successful query requires a preflighted, tenant-authorized datasource. If it is missing, select *Observe → Metrics* or use +oc adm top+ instead and record the limitation.
-+
-[source,bash,subs="attributes+",role=execute]
-----
-oc get persesdashboard workshop-workloads -n "$NS" || echo "Perses workshop dashboard not yet configured; use native metrics."
-----
-+
-The replacement pod can emit its readiness event before the metrics collector samples it. If `oc adm top` reports `podmetrics.metrics.k8s.io` not found, keep the fault in place and retry the same pod after one minute. Use its name to line up the metric, startup log and event.
-+
 [source,bash,subs="attributes+",role=execute]
 ----
 oc adm top pods -n "$NS" --containers || echo "Workload metrics unavailable; use instructor evidence."
@@ -232,29 +218,15 @@ oc get events -n "$NS" --sort-by=.lastTimestamp | tail -20
 oc get deployment weathernow -n "$NS" -o json | jq   '{ready:.status.readyReplicas,updated:.status.updatedReplicas,available:.status.availableReplicas}'
 ----
 +
-*Correlate the signals:* a TCP readiness-probe failure should be visible in Kubernetes Events, while the application might continue logging normally and CPU/memory usage might remain normal. Do not fabricate a stack trace or infer a CPU/memory issue from a failed probe. A trace is not required unless the instructor has separately provisioned a tracing backend and verified WeatherNow instrumentation.
-
-*Optional OpenShift 5 exploration:* On a verified COO 1.6 / Perses / Lightspeed integration, an instructor may demonstrate an AI-assisted dashboard request and inspect the generated PromQL and time range. Students do not need to create dashboards, change datasource access or use AgenticRuns.
+*Correlate the signals:* a TCP readiness-probe failure should be visible in Kubernetes Events, while the application might continue logging normally and CPU/memory usage might remain normal.
 
 If the Route still returns HTTP 200, it is probably the *previous healthy Pod* serving traffic. The key evidence is that the *new* readiness probe targets 18080 instead of +http+ (8080).
 
 image::module04-s10-weather-evidence.png[S10: WeatherNow Pod event reports a refused readiness connection on port 18080; its application log shows port 8080, width=850]
 
-In the native *Observe → Metrics* fallback below, the maximum Ready condition over the two-hour lookback is 1 for the serving Pod and 0 for the faulty Pod. The Events and Logs excerpts above identify the port mismatch.
-
-image::module04-s16-native-pod-readiness.png[S16: Native Observe Metrics shows that the old Pod became ready and the faulty Pod never did during the incident, width=850]
-
-Run the pod-specific +oc logs+ and +oc adm top+ commands printed by the fault check. If metrics are available only in the console, select the same pod and time window there. Record a timestamped CPU or memory reading for the affected pod, one log observation from that same pod (including an empty log), and the UID-matched readiness event printed by the fault check. The application can log normal startup while kubelet rejects its readiness probe.
-
 *Checkpoint 3:* You can explain a blocked rolling update using Deployment conditions, Events, logs and actual metrics (or explicitly documented access limitations), without claiming the whole application is down.
 
-== Mission 4: Validate the WeatherNow readiness diagnosis (10 minutes)
-
-[IMPORTANT]
-.AgenticRuns temporarily deferred
-====
-Student-created AgenticRuns are *not part of this workshop* while cross-namespace sandbox lifecycle and tenant isolation remain unresolved. Do *not* create an AgenticRun or AgenticRunApproval, install +oc agentic+, or request additional permissions. Use OpenShift Lightspeed Troubleshooting, namespaced +oc+ evidence and GitOps. A sanitized instructor example may illustrate the lifecycle, but no live AgenticRun is required to complete the lab.
-====
+== Mission 4: Validate the WeatherNow readiness diagnosis
 
 Use live Kubernetes and available observability evidence to validate the Lightspeed diagnosis. No student AgenticRun, extra RBAC or approval is required.
 
@@ -269,11 +241,10 @@ oc get events -n "$NS" --sort-by=.lastTimestamp | tail -15
 ----
 +
 . Explain why an unready new replica can coexist with an available old replica. Use your student Gitea copy to identify +port: 18080+ and propose restoring +port: http+.
-. Optionally discuss a sanitized instructor AgenticRun example; do not create a run or treat someone else's result as your own evidence.
 
 *Checkpoint 4:* Record the readiness mismatch, rollout status, metric trend, log observation, relevant Event and GitOps recovery plan. Note any genuinely unavailable signals.
 
-== Mission 5: Repair source and verify (6 minutes)
+== Mission 5: Repair source and verify
 
 . In student Gitea +main+, open the history of `weathernow/weathernow.yaml` and check the revision that was healthy in Mission 1. It uses the named port `http`, which resolves to `8080`. Restore the value from that revision:
 +
