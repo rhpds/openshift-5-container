@@ -80,7 +80,16 @@ image::module05-s02-weather-route.png[S02: The WeatherNow route returns a foreca
 
 == Mission 2: Release an invalid image tag (6 minutes)
 
-. In *Gitea*, sign in as `{user}` with password `{password}` if prompted, then open the student-owned repository +main+ and this file:
+. Open *Gitea*. If prompted, sign in with:
++
+[cols="1,2",options="header"]
+|===
+| Field | Value
+| Username | `{user}`
+| Password | `{password}`
+|===
++
+Then open the student-owned repository +main+ and this file:
 +
 [source,text,role=copypaste]
 ----
@@ -142,7 +151,14 @@ image::module05-s05-weather-imagepull-events.png[S05: The new WeatherNow Pod rep
 == Mission 3: Evidence-backed Lightspeed diagnosis (8 minutes)
 
 . In project `{user}-gitops`, open *Workloads → Deployments → weathernow*. Read the full image from the Deployment YAML. Follow the newest revision's ReplicaSet to the Pod showing `ErrImagePull` or `ImagePullBackOff`. In the Pod YAML, record its name, `metadata.uid`, owning ReplicaSet under `metadata.ownerReferences`, and the full WeatherNow container image. Open the Pod's *Events* tab and record the pull warning for that Pod. The Mission 2 checker also prints the UID and its matching event.
-. With the GitOps project selected, open *Lightspeed → Troubleshooting*. In the prompt below, replace `<POD_NAME>` and `<POD_UID>` with the values you just recorded. Keep the image and event out of the prompt so you can check them independently.
+. With the GitOps project selected, open *Lightspeed → Troubleshooting*. In the prompt below, replace the two placeholders with the values you just recorded. Keep the image and event out of the prompt so you can check them independently.
++
+[cols="1,3",options="header"]
+|===
+| Placeholder | Replace with
+| `<POD_NAME>` | The failing Pod's name
+| `<POD_UID>` | The same Pod's `metadata.uid`
+|===
 +
 [source,text,subs="attributes+"]
 ----

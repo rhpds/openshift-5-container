@@ -91,7 +91,16 @@ image::module02-s01-argocd-topology.png[S01: Topology view of the argocd applica
 
 Each student has an editable Gitea copy of the workshop source. It is *not a live GitHub mirror*, so the instructor must have synchronized the up-to-date full-stack files before this class.
 
-. Open Showroom's *Gitea* tab and sign in as `{user}` with password `{password}`. Open the pre-provisioned *openshift-5-container-workspace* repository on branch *main*.
+. Open Showroom's *Gitea* tab and sign in with:
++
+[cols="1,2",options="header"]
+|===
+| Field | Value
+| Username | `{user}`
+| Password | `{password}`
+|===
++
+Then open the pre-provisioned *openshift-5-container-workspace* repository on branch *main*.
 . Open the +national-parks/+ directory. It is the main GitOps source.
 . Open the files to see what each one deploys:
 +

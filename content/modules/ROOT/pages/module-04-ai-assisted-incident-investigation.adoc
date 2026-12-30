@@ -102,7 +102,16 @@ image::module04-s03-weather-healthy-baseline.png[S03: WeatherNow Application det
 
 A new deployment revision is released with a readiness probe aimed at the wrong port. The old version may continue serving HTTP 200 because Kubernetes keeps the previous ready Pod during RollingUpdate.
 
-. Open *Gitea*, sign in as `{user}` with password `{password}` if prompted, then open *your student account → openshift-5-container-workspace → main*. Open:
+. Open *Gitea*. If prompted, sign in with:
++
+[cols="1,2",options="header"]
+|===
+| Field | Value
+| Username | `{user}`
+| Password | `{password}`
+|===
++
+Then open *your student account → openshift-5-container-workspace → main* and open this file:
 +
 [source,text,role=copypaste]
 ----
@@ -196,7 +205,13 @@ oc get events -n "$NS" --sort-by=.lastTimestamp | tail -20
 oc get endpoints weathernow -n "$NS"
 ----
 +
-. Open *Observe → Dashboards (Perses)* in OpenShift 5. Select *your own* +$NS+ project and the instructor-provisioned *OpenShift 5 | National Parks & WeatherNow* dashboard. Choose a time range spanning the WeatherNow failure; inspect Ready Pods (0 or 1), restarts, CPU and memory. Compare the old Ready Pod with any new unready Pod. A successful query requires a preflighted, tenant-authorized datasource. If it is missing, select *Observe → Metrics* or use +oc adm top+ instead and record the limitation.
+. Open *Observe → Dashboards (Perses)* in OpenShift 5 and set:
++
+* *Project:* `{user}-gitops` (your own project)
+* *Dashboard:* *OpenShift 5 | National Parks & WeatherNow* (instructor-provisioned)
+* *Time range:* a range spanning the WeatherNow failure
++
+Inspect Ready Pods (0 or 1), restarts, CPU and memory. Compare the old Ready Pod with any new unready Pod. A successful query requires a preflighted, tenant-authorized datasource. If it is missing, select *Observe → Metrics* or use +oc adm top+ instead and record the limitation.
 +
 [source,bash,subs="attributes+",role=execute]
 ----

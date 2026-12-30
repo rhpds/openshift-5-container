@@ -110,10 +110,31 @@ quay.io/openshiftroadshow/parksmap:latest
 ----
 +
 image::module01-01-image.jpg[Deploy Image form showing the student project and the validated ParksMap image,width=735,link=self,window=_blank]
-. Keep the *openshift* runtime icon. Under *General*, enter `national-parks-app` for *Application name* and `parksmap` for *Name*. If an *Application* selector is shown, choose *Create application* to enter the new group name. Under *Deploy*, choose *Deployment*.
+. Fill in the form with these values:
++
+[cols="1,2,3",options="header"]
+|===
+| Section | Field | Value
+| (top of form) | Runtime icon | Keep *openshift*
+| *General* | Application name | `national-parks-app`
+| *General* | Name | `parksmap`
+| *Deploy* | Resource type | *Deployment*
+|===
++
+If an *Application* selector is shown instead of a text field, choose *Create application* to enter the new group name.
 +
 image::module01-01-group.jpg[Application name national-parks-app and workload name parksmap on the Deploy Image form,width=700,link=self,window=_blank]
-. Set *Target port* to `8080` and leave *Create a route* checked. Under *Advanced options*, click the *Labels* link. Add the labels below one at a time: type one label, press *Tab*, then type the next. Keep any other generated labels.
+. Under *Advanced options*, set the following:
++
+[cols="2,3",options="header"]
+|===
+| Field | Value
+| Target port | `8080`
+| Create a route | Leave checked
+| Labels | Click the *Labels* link, then add the four labels below. Keep any other generated labels.
+|===
++
+Add the labels one at a time: type one label, press *Tab*, then type the next.
 +
 [source,text]
 ----
@@ -141,7 +162,14 @@ include::example$module01-parksmap-discovery.yaml[]
 . Verify that the RoleBinding subject's namespace matches `{user}-demo`, then select *Create*. The confirmation lists a ServiceAccount, Role and RoleBinding, all named `parksmap-discovery`. **Do not give `view` to the `default` ServiceAccount.**
 +
 image::module01-01-discovery-created.jpg[Creation confirmation for the parksmap-discovery ServiceAccount and its Role and RoleBinding,width=710,link=self,window=_blank]
-. Set the frontend's identity. Open *Workloads → Deployments → parksmap → YAML*. Under `spec.template.spec`, set `serviceAccountName: parksmap-discovery` alongside `containers`. Select *Save* and wait for one ready replica. If you prefer to make this change in your authenticated student terminal, run:
+. Set the frontend's identity. Open *Workloads → Deployments → parksmap → YAML*. Under `spec.template.spec`, add the following line at the same level as `containers`, then select *Save* and wait for one ready replica:
++
+[source,yaml]
+----
+serviceAccountName: parksmap-discovery
+----
++
+If you prefer to make this change in your authenticated student terminal, run:
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -193,10 +221,29 @@ https://github.com/openshift-roadshow/nationalparks-py.git
 ----
 +
 image::module01-02-git-source.jpg[Validated nationalparks-py Git repository with the recommended Dockerfile strategy,width=780,link=self,window=_blank]
-. Under *General*, select the existing `national-parks-app` application. Replace the generated component name with **`nationalparks`**. Under *Build*, select *BuildConfig*.
+. Fill in the form with these values:
++
+[cols="1,2,3",options="header"]
+|===
+| Section | Field | Value
+| *General* | Application | Select the existing `national-parks-app`
+| *General* | Name | `nationalparks` (replace the generated name)
+| *Build* | Build option | *BuildConfig*
+|===
 +
 image::module01-02-build-settings.jpg[Existing national-parks-app group with component name nationalparks and BuildConfig selected,width=745,link=self,window=_blank]
-. Under *Deploy*, keep *Deployment*, port `8080` and *Create a route*. Under *Advanced options*, click the *Labels* link. Add the four shared labels below one at a time: type one label, press *Tab*, then type the next. The import form applies these labels to multiple resources.
+. Check these settings under *Deploy* and *Advanced options*:
++
+[cols="1,2,3",options="header"]
+|===
+| Section | Field | Value
+| *Deploy* | Resource type | Keep *Deployment*
+| *Advanced options* | Target port | Keep `8080`
+| *Advanced options* | Create a route | Keep checked
+| *Advanced options* | Labels | Click the *Labels* link, then add the four shared labels below
+|===
++
+Add the labels one at a time: type one label, press *Tab*, then type the next. The import form applies these labels to multiple resources.
 +
 [source,text]
 ----
@@ -205,7 +252,14 @@ app.kubernetes.io/part-of=national-parks-app
 component=nationalparks
 role=backend
 ----
-. Select *Create*. In *Networking → Services*, open **`nationalparks`**. Choose *Actions → Edit labels*, add **`type=parksmap-backend`**, press *Enter*, then select *Save*. This fifth label belongs only on the Python Service. The `nationalparks` Route keeps its four shared application labels.
+. Select *Create*. In *Networking → Services*, open **`nationalparks`** and choose *Actions → Edit labels*. Add this label, press *Enter*, then select *Save*:
++
+[source,text]
+----
+type=parksmap-backend
+----
++
+This fifth label belongs only on the Python Service. The `nationalparks` Route keeps its four shared application labels.
 +
 image::module01-02-service-discovery.jpg[Edit labels on Service nationalparks with the ParksMap discovery label entered,width=605,link=self,window=_blank]
 . In *Builds → Builds*, open `nationalparks-1` (or the latest `nationalparks` build) and select *Logs*. Wait for *Complete*. The lines *Successfully pushed* and *Push successful* indicate the image is available in the internal registry. In *Workloads → Topology*, the `nationalparks` Resources panel should then show a running backend Pod.
@@ -251,7 +305,17 @@ image::module01-03-mongodb-import.jpg[Bottom of the MongoDB import showing the b
 . Select *Create*. Verify that three objects exist in your project. The ConfigMap is named `mongodb-nationalparks-bootstrap`. The Deployment and the internal Service are both named `mongodb-nationalparks`. The three console excerpts below show the resource names and their kind badges in that order.
 +
 image::module01-03-mongodb-inventory.jpg[Resource names in the console for the ConfigMap and the MongoDB Deployment and Service,width=320,link=self,window=_blank]
-. Connect the Python API to the Secret. Open *Workloads → Deployments → nationalparks → Environment*. For the `nationalparks` container, find *All values from existing ConfigMaps or Secrets (envFrom)*. Choose `nationalparks-mongodb-parameters` under *Select a resource*, leave the prefix blank and select *Save*. Reopen the tab to verify the saved Secret reference.
+. Connect the Python API to the Secret. Open *Workloads → Deployments → nationalparks → Environment* and set the following:
++
+[cols="2,3",options="header"]
+|===
+| Field | Value
+| Container | `nationalparks`
+| *All values from existing ConfigMaps or Secrets (envFrom)* → ConfigMap/Secret | Select `nationalparks-mongodb-parameters`
+| Prefix (optional) | Leave blank
+|===
++
+Select *Save*, then reopen the tab to verify the saved Secret reference.
 +
 image::module01-03-envfrom.jpg[Python Deployment Environment tab referencing the database Secret through envFrom,width=900,link=self,window=_blank]
 . Wait until both the `nationalparks` and `mongodb-nationalparks` Deployments have one ready replica. Open https://nationalparks-{user}-demo.{openshift_cluster_ingress_domain}/ws/data/all[View National Parks data,window=_blank]. An error or timeout is expected here. In the captured run the Route returned the response below.
