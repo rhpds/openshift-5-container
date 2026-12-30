@@ -128,7 +128,6 @@ oc get pods -n "$GITOPS_NAMESPACE" -o wide
 oc get deployment parksmap -n "$GITOPS_NAMESPACE" -o jsonpath='{.status.readyReplicas}{" Ready of "}{.spec.replicas}{" desired\n"}'
 ----
 +
-If metrics are missing, do *not* infer resource usage from limits or invent a utilization figure. Ask the instructor for a pre-captured, namespace-scoped metrics example. Only make a tuning change based on trustworthy observations.
 
 image::module03-s02-resource-usage-quotas.png[S02: shared resource controls and workload baseline, width=850]
 
@@ -138,8 +137,6 @@ image::module03-s05-native-workload-memory.png[S05: Native Observe Metrics graph
 
 image::module03-s06-native-cpu-usage.png[S06: Native Observe Metrics graph of ParksMap CPU usage in cores, width=850]
 
-. Record the measured CPU and memory with the sampling interval, and compare them to the configured requests and limits. CPU usage is time-dependent; one point sample is insufficient to recommend a production setting.
-
 *Checkpoint 2:* You can explain measured usage, requests, limits and restarts, and show the approved Perses dashboard or an authentic native-metrics fallback if the tenant-safe datasource is not ready.
 
 == Mission 3: Assess shared quota headroom
@@ -148,23 +145,15 @@ image::module03-s06-native-cpu-usage.png[S06: Native Observe Metrics graph of Pa
 +
 [source,bash,subs="attributes+",role=execute]
 ----
-if [ "$(oc auth can-i get appliedclusterresourcequotas.quota.openshift.io -n "$GITOPS_NAMESPACE")" = yes ]; then
-  oc describe appliedclusterresourcequota "tenant-$STUDENT" -n "$GITOPS_NAMESPACE" ||     echo "Applied quota object not visible; ask your instructor."
-else
-  echo "Quota visibility is restricted; instructor supplies a sanitized headroom snapshot."
-fi
-oc describe deployment parksmap -n "$GITOPS_NAMESPACE"
+oc describe appliedclusterresourcequota "tenant-$STUDENT" -n "$GITOPS_NAMESPACE"
 ----
 +
-Notes:
-+
-* Do not add quota figures from `{user}-demo` and `{user}-gitops`. They are two views of the same tenant allocation.
-* Rollout surge can briefly require extra requests and limits, because old and replacement Pods coexist.
+*Headroom* is *Hard* minus *Used*. Read it for `requests.cpu` and `requests.memory`. For example, 4 CPU hard with 2450m used leaves 1550m of CPU requests.
 
-. *Terminal:* try the quota admission decision without scheduling a Pod. The server checks both dry runs against the same live quota:
+. *Terminal:* check whether the quota would admit an extra ParksMap Pod, without creating one. A rolling update briefly runs the old and the new Pod together, so the quota must have room for both. The commands below send two sample Pods to the API server as a *server-side dry run*: the quota check runs against the live quota, but nothing is created and no capacity is used.
 +
-* The first, small request should fit.
-* The second requests the tenant's entire CPU-request allocation while other workloads already hold part of it.
+* *Trial 1, surge Pod:* a Pod sized at 100m CPU and 256Mi memory with ParksMap's limits (500m CPU and 768Mi memory), larger than anything you will apply. It is admitted, so the quota has room for a rollout surge.
+* *Trial 2, whole allocation:* a Pod requesting the tenant's entire CPU-request allocation while other workloads already hold part of it. It is rejected, which shows you what a quota rejection looks like.
 +
 [source,bash,subs="attributes+",role=execute]
 ----
@@ -180,69 +169,64 @@ spec:
   - name: sample
     image: quay.io/openshift-workshop-applications/weathernow:latest
     resources:
-      requests: {cpu: "$1", memory: 32Mi}
-      limits: {cpu: "$1", memory: 128Mi}
+      requests: {cpu: "$1", memory: "$2"}
+      limits: {cpu: "$3", memory: "$4"}
 YAML
 }
 CPU_CAP=$(oc get appliedclusterresourcequota "tenant-$STUDENT" -n "$GITOPS_NAMESPACE" \
   -o json | jq -er '.spec.quota.hard["requests.cpu"] // .status.total.hard["requests.cpu"]') &&
-  quota_trial 25m && quota_trial "$CPU_CAP"
+  echo "1. Surge Pod at the largest allowed ParksMap request (100m CPU, 256Mi memory):" &&
+  quota_trial 100m 256Mi 500m 768Mi &&
+  echo "2. Pod requesting the whole CPU-request allocation ($CPU_CAP CPU):" &&
+  { quota_trial "$CPU_CAP" 256Mi "$CPU_CAP" 768Mi || echo "Rejected by quota, as expected."; }
 ----
++
+Expected output. Pod names and numbers differ in your project:
++
+[source,text]
+----
+1. Surge Pod at the largest allowed ParksMap request (100m CPU, 256Mi memory):
+pod/sizing-check-xxxxx
+2. Pod requesting the whole CPU-request allocation (4 CPU):
+Error from server (Forbidden): ... exceeded quota: tenant-<user>, requested: limits.cpu=4,requests.cpu=4, used: ..., limited: ...
+Rejected by quota, as expected.
+----
++
+The `Error from server (Forbidden)` line in Trial 2 is the expected result.
 +
 Record:
 +
-* the small Pod's dry-run name
-* the second admission response. A quota rejection must name the exceeded quota and identify requested, used and allowed resources.
+* Trial 1: the dry-run Pod name (`pod/sizing-check-…`)
+* Trial 2: the rejection message. It names the exceeded quota and shows the requested, used and limited (allowed) resources.
 +
-Notes:
-+
-* Neither dry run consumes capacity.
-* Compare the available headroom with the extra Pod that a rolling update may need.
-* If a LimitRange, missing permission or unavailable quota stops the check, record that cause and have the instructor verify a usable quota example.
-+
-*Console alternative:* open *Search* in `{user}-gitops`, select `AppliedClusterResourceQuota` and inspect `tenant-{user}` for used and hard values. Record the available capacity. Leave both admission checks pending until you have the two server responses from a terminal signed in as `{user}`.
+Neither dry run consumes capacity.
 
-. Decide whether a resource change is justified. Use this *bounded training decision table*, not a guessed production recommendation:
-+
-[cols="2,3",options="header"]
-|===
-| Observation | Allowed GitOps action
-| Sustained low CPU usage with no bursts | Consider ParksMap CPU request *75m → 50m*
-| Sustained demand above 75m or repeated CPU-related pressure | Consider CPU request *75m → 100m*
-| Memory working set repeatedly near or above 192Mi | Consider memory request *192Mi → 256Mi*
-| Data inconclusive or already well sized | Keep the existing requests; record *no change justified*
-|===
-+
-These are intentionally narrow options for a disposable lab. Do not lower memory requests below 192Mi, raise CPU above 100m, or change the 500m CPU / 768Mi memory limits. The instructor must verify shared-quota headroom before any higher request, especially for a rolling update.
+. Record your sizing decision. In Mission 4 you will lower the ParksMap CPU request from `75m` to `50m`. The memory request (`192Mi`) and the limits (`500m` CPU, `768Mi` memory) stay unchanged. Write down how your Mission 2 readings and the headroom from this mission support the CPU change.
 
-*Checkpoint 3:* Write down your observation, the selected request value (including a justified *no change*), and how rolling-update surge affects quota.
+*Checkpoint 3:* Write down your CPU and memory readings, the available quota headroom, and how rolling-update surge affects quota.
 
 == Mission 4: Make a safe GitOps sizing change
 
-. *Console (Gitea):* in *your own Gitea main branch* open +national-parks/04-parksmap-frontend.yaml+ and locate:
+. *Console (Gitea):* in *your own Gitea main branch* open +national-parks/04-parksmap-frontend.yaml+ for editing. Select the whole `resources:` block, from the `resources:` line down to `memory: 768Mi` (9 lines, currently lines 45 to 53), including the leading spaces. Replace it with this block, which lowers the ParksMap CPU request from `75m` to `50m`:
 +
 [source,yaml,role=copypaste]
 ----
-resources:
-  requests:
-    cpu: 75m
-    memory: 192Mi
-  limits:
-    cpu: 500m
-    memory: 768Mi
+          resources:
+            # Low requests keep both namespaces schedulable; JVM needs
+            # more than 512Mi at startup, so retain a 768Mi hard cap.
+            requests:
+              cpu: 50m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
 ----
-+
-* Modify only the supported request field, and only if the measurement supports the adjustment.
-* Do *not* change the image, readiness port (+http+), Service, RBAC or database.
-* Keep the limits shown above.
-* If the data does not justify any change, document *no change* and proceed to Mission 5. This is a valid real-world sizing decision.
-. *Console (Gitea):* commit any selected adjustment using:
+. *Console (Gitea):* commit the change to `main` with this message:
 +
 [source,text,role=copypaste]
 ----
 tune(module03): adjust ParksMap resources from observed usage
 ----
-+
 . *Terminal:* verify that Auto-Sync, not an +oc patch+, updates the Deployment:
 +
 [source,bash,subs="attributes+",role=execute]
@@ -251,9 +235,9 @@ oc rollout status deployment/parksmap -n "$GITOPS_NAMESPACE" --timeout=180s
 oc get deployment parksmap -n "$GITOPS_NAMESPACE" -o json | jq '.spec.template.spec.containers[0].resources'
 ----
 +
-If the rollout becomes blocked by quota, do not raise quota or delete other workloads. Restore the last known-good request values through Gitea and ask the instructor to review the shared allocation.
+Expected: the rollout completes, `requests` show `50m` CPU and `192Mi` memory, and `limits` still show `500m` CPU and `768Mi` memory.
 
-*Checkpoint 4:* Show either a justified Git commit and live request change, *or* recorded evidence explaining why no adjustment was safe.
+*Checkpoint 4:* Your Git commit is on `main`, Argo CD has rolled out the Deployment, and the live ParksMap CPU request is `50m`.
 
 == Mission 5: Confirm health and explain the decision
 
@@ -276,7 +260,7 @@ image::module03-s03-healthy-routes-endpoints.png[S03: healthy National Parks end
 |===
 | Evidence card | Your observation
 | Measured CPU and memory | Source, namespace, measurement and time range
-| Old versus new requests | Include any *no change* decision and rationale
+| Old versus new requests | CPU request `75m` → `50m`, with your rationale
 | Resource quota | Available headroom or documented instructor restriction
 | GitOps | Student Git commit (if any) and reconciled revision
 | Recovery | ParksMap Ready, Route HTTP 200, original stack healthy
